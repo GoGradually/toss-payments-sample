@@ -3,6 +3,7 @@ package me.gogradually.tosspaymentssample.payment.application.usecase
 import me.gogradually.tosspaymentssample.payment.application.port.CheckoutConfigurationPort
 import me.gogradually.tosspaymentssample.payment.application.port.OrderPaymentSnapshotPort
 import me.gogradually.tosspaymentssample.payment.application.port.TossPaymentPort
+import me.gogradually.tosspaymentssample.payment.domain.CustomerKey
 import me.gogradually.tosspaymentssample.payment.domain.Money
 import me.gogradually.tosspaymentssample.payment.domain.PaymentOrderSnapshot
 import me.gogradually.tosspaymentssample.payment.domain.PaymentSession
@@ -17,7 +18,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.OffsetDateTime
-import java.util.UUID
 
 data class PayableOrderSummary(
     val orderId: String,
@@ -135,7 +135,7 @@ class StartPaymentUseCase(
             orderId = paymentSession.orderId,
             orderName = paymentSession.orderName,
             customerName = paymentSession.customerName,
-            customerKey = "payment-customer-${UUID.nameUUIDFromBytes(paymentSession.orderId.toByteArray())}",
+            customerKey = CustomerKey.fromCustomerId(paymentSession.customerId).value,
             amount = paymentSession.paymentAmount.value,
             clientKey = checkoutConfigurationPort.clientKey(),
             successUrl = checkoutConfigurationPort.successUrl(),

@@ -9,6 +9,7 @@ import me.gogradually.tosspaymentssample.payment.application.usecase.HandlePayme
 import me.gogradually.tosspaymentssample.payment.application.usecase.RecordPaymentFailureCommand
 import me.gogradually.tosspaymentssample.payment.application.usecase.StartPaymentCommand
 import me.gogradually.tosspaymentssample.payment.application.usecase.StartPaymentUseCase
+import me.gogradually.tosspaymentssample.payment.domain.CustomerKey
 import me.gogradually.tosspaymentssample.payment.domain.Money
 import me.gogradually.tosspaymentssample.payment.domain.PaymentConfirmation
 import me.gogradually.tosspaymentssample.payment.domain.PaymentOrderSnapshot
@@ -42,6 +43,7 @@ class PaymentUseCasesTest {
         val result = useCase.start(StartPaymentCommand(orderId = "order-book-1001"))
 
         assertEquals("Payments Handbook", result.orderName)
+        assertEquals(CustomerKey.fromCustomerId("customer.hong").value, result.customerKey)
         assertEquals(42_000, result.amount)
         assertEquals(PaymentSessionStatus.READY, paymentSessionRepository.findByOrderId("order-book-1001")?.status)
     }
@@ -116,6 +118,7 @@ private class FakeOrderPaymentSnapshotPort : OrderPaymentSnapshotPort {
         PaymentOrderSnapshot(
             orderId = "order-book-1001",
             orderName = "Payments Handbook",
+            customerId = "customer.hong",
             customerName = "홍길동",
             payableAmount = Money.won(42_000),
             paymentAllowed = true,
@@ -147,4 +150,3 @@ private class FakeCheckoutConfigurationPort : CheckoutConfigurationPort {
     override fun failUrl(): String = "http://localhost:5173/fail"
     override fun allowedOrigin(): String = "http://localhost:5173"
 }
-
