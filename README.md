@@ -1,257 +1,285 @@
-# 토스 결제 API를 이용한 결제 모듈 구현 프로젝트 (2026-03-13 기준)
+# Toss Payments Sample
 
-## 결제 이해하기
+`Spring Boot + React(Vite)`로 만든 토스페이먼츠 결제 흐름 샘플입니다. 저장소를 내려받은 뒤 바로 로컬에서 실행할 수 있고, 최소한의 수동 배포 형태로도 검증할 수 있습니다.
 
-- 온라인 결제: https://docs.tosspayments.com/guides/v2/get-started/online-payment
-- 결제 흐름 이해하기: https://docs.tosspayments.com/guides/v2/get-started/payment-flow
+이 프로젝트는 학습과 흐름 검증용 샘플입니다.
 
-- 이 글 보다 당신에게 딱 맞출 수 있는, Toss Payments 공식 문서: https://docs.tosspayments.com/guides/v2/get-started
+- 주문 데이터는 코드에 하드코딩된 3개의 샘플 주문을 사용합니다.
+- 결제 세션은 `H2` 메모리 DB에 저장되므로 서버를 재시작하면 초기화됩니다.
+- Docker, reverse proxy, TLS, systemd, 클라우드 배포 템플릿은 포함되어 있지 않습니다.
 
-## 토스 결제 API를 사용하기 위한 준비
+아래 예시는 `bash/zsh` 기준입니다. Windows에서는 `./gradlew` 대신 `gradlew.bat`를 사용하고, 환경변수 문법만 PowerShell 방식으로 바꿔서 실행하면 됩니다.
 
-1. [다음 링크](https://developers.tosspayments.com/)에서 회원가입을 진행해주자.
-2. 회원가입 후, 우측 상단의 "내 개발정보"에서 API 키를 확인한다.
+## 이 저장소로 할 수 있는 것
 
-![img.png](img.png)
+- 체크아웃 화면에서 결제 가능한 주문 목록 조회
+- 결제 세션 생성
+- 토스 결제위젯 호출
+- `/success` 리다이렉트 후 결제 승인 API 호출
+- `/fail` 리다이렉트 후 실패 정보 기록
 
-원래는 이 키를 사용해야 함이 맞지만, 여기에 존재하는 "테스트 키"는 사업자 등록을 완료해야 발급받을 수 있다.
+## 실행 구조
 
-따라서, 토스페이먼츠에서 따로 제공하는 테스트용 클라이언트 키와 시크릿 키를 확인하자.
+| 구성 요소 | 기본 주소 | 역할 |
+| --- | --- | --- |
+| 백엔드 | `http://localhost:8080` | 결제 세션 생성, 승인, 실패 기록, 상태 조회 |
+| 프론트엔드 | `http://localhost:5173` | 체크아웃 화면, 결제위젯 호출, success/fail 페이지 |
+| 성공 리다이렉트 | `{TOSS_PAYMENTS_FRONTEND_BASE_URL}/success` | 결제 성공 후 프론트 페이지 복귀 |
+| 실패 리다이렉트 | `{TOSS_PAYMENTS_FRONTEND_BASE_URL}/fail` | 결제 실패 후 프론트 페이지 복귀 |
 
-![img_1.png](img_1.png)
+결제 흐름은 다음 순서로 동작합니다.
+
+1. 프론트가 `/api/payments/available-orders`로 샘플 주문 목록을 조회합니다.
+2. 사용자가 주문을 고르고 `/api/payments/start`로 결제 세션을 만듭니다.
+3. 토스 결제위젯이 열리고 결제를 진행합니다.
+4. 토스가 프론트의 `/success` 또는 `/fail`로 리다이렉트합니다.
+5. 프론트가 백엔드 `/api/payments/confirm` 또는 `/api/payments/fail`을 호출해 최종 상태를 기록합니다.
+
+## 준비물
+
+- `JDK 21`
+- `Node.js`와 `npm`
+- 인터넷 연결
+
+인터넷 연결이 필요한 이유는 두 가지입니다.
+
+- 프론트가 `https://js.tosspayments.com/v2/standard`에서 토스 결제위젯 스크립트를 불러옵니다.
+- 백엔드가 `https://api.tosspayments.com`으로 결제 승인 요청을 보냅니다.
+
+## 샘플 주문
+
+앱을 실행하면 "스냅샷으로 저장되어 있다고 가정하는" 아래 3개의 주문이 표시됩니다.
+
+| orderId | 주문명 | 고객명 | 금액 |
+| --- | --- | --- | --- |
+| `order-book-1001` | Payments Handbook | 홍길동 | `42,000원` |
+| `order-mug-1002` | Checkout Mug | 김결제 | `18,000원` |
+| `order-gift-1003` | Signature T-Shirt | 박토스 | `29,000원` |
+
+## 빠르게 로컬에서 실행하기
+
+기본 설정에는 토스 문서용 테스트 키가 들어 있으므로, 로컬 실행만 할 때는 환경변수를 따로 넣지 않아도 됩니다.
+
+터미널 1에서 백엔드를 실행합니다.
+
+```bash
+./gradlew bootRun
+```
+
+터미널 2에서 프론트를 실행합니다.
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+브라우저에서 아래 주소를 엽니다.
 
 ```text
-test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm // 클라이언트 키, SDK에 사용하세요
-test_gsk_docs_OaPz8L5KdmQXkzRz3y47BMw6 // 시크릿 키, API에 사용하세요
+http://localhost:5173
 ```
 
-출처는 [이곳](https://docs.tosspayments.com/blog/how-to-test-toss-payments)에서 확인할 수 있다.
+결제창이 열리면 실제 테스트 결제 수단 정보는 토스페이먼츠 공식 문서의 최신 테스트 결제 가이드를 사용하세요.
 
-## Use Case
+## 환경변수 (필수는 아님, 만약 실행 불가 시 확인)
 
-최상단에서 언급한 결제 흐름 이해하기 게시글을 참고하여, 결제 모듈의 핵심 Use Case를 도출해보자.
-1. 주문 생성
-    a. 구매자가 상품을 선택하고, 주문서를 작성한다.
-    b. 주문서에는 상품 정보, 결제 금액, 배송 주소 등이 포함된다.
-    c. 주문 생성이 완료되면, 주문 번호(orderId) 및 최종적으로 검증해야 할 정보들이 발급된다.
-2. 결제 요청
-    a. 구매자(우리 서비스의 고객)가 주문서의 상품 정보, 결제 금액을 확인하고 **'결제하기' 버튼**을 클릭한다.
-    b. 프론트는 사용자의 '결제하기' 버튼의 클릭 이벤트로 토스페이먼츠 SDK의 **결제 요청 메서드(requestPayment())**를 호출한다. 결제 요청 메서드는 구매자가 선택한 결제수단의 결제창을 연다. 
-    c. 우리의 서비스는 해당 결제를 구분하기 위한 결제 요청 메서드의 파라미터로 주문번호(orderId), 성공 및 실패 URL(successUrl, failUrl)을 정의할 수 있다.
-3. 구매자 정보 인증 
-    a. 결제창에 카드 번호, 만료일, CVC 등 결제 정보를 직접 입력하거나 앱카드, 간편결제 앱으로 결제 정보를 불러온다.
-    b. 카드사는 이 정보를 바탕으로, 구매자를 카드 소유자로 인증한다.
-4. 인증 결과 확인
-    a. 토스 페이먼츠는 결제 기록을 생성하고, 결제 키(paymentKey)를 발급한다. 이는 각 결제에 고유한 값이며, 자동으로 발급한다.
-    b. 토스 페이먼츠는 사전에 우리 서비스로부터 제공받은 **성공 URL로 리다이렉트**한다. 이때, 결제 키(paymentKey), 주문 번호(orderId) 등을 쿼리 파라미터로 전달한다.
-5. 결제 승인
-    a. 백엔드는 성공 URL로 전달받은 쿼리 파라미터 값이 결제 요청에 보낸 값과 동일한지 확인한다.
-    b. 백엔드는 결제 승인 API를 호출하여, 카드사로 결제 승인 요청을 보낸다.
-    c. 카드사는 결제 금액을 구매자의 카드 한도 또는 은행 계좌에서 차감한다.
-    d. 카드사는 최종 결제 결과를 백엔드로 전달한다. 결제 승인 API는 결제 승인 결과를 반환한다.
-    e. paymentKey, orderId는 서버에 필수로 저장한다. 이는 결제 조회, 결제 취소에 사용되는 값이다.
+### 백엔드
 
-### 왜 요청과 승인을 분리하는가?
+| 변수명 | 기본값 | 설명 |
+| --- | --- | --- |
+| `TOSS_PAYMENTS_CLIENT_KEY` | 토스 문서용 테스트 키 | 결제위젯 초기화에 쓰는 클라이언트 키 |
+| `TOSS_PAYMENTS_SECRET_KEY` | 토스 문서용 테스트 키 | 결제 승인 API 호출에 쓰는 시크릿 키 |
+| `TOSS_PAYMENTS_FRONTEND_BASE_URL` | `http://localhost:5173` | success/fail 리다이렉트 URL과 CORS 허용 Origin을 결정 |
+| `TOSS_PAYMENTS_API_BASE_URL` | `https://api.tosspayments.com` | 토스 API 기본 주소. 특별한 프록시나 목 서버가 아니면 변경하지 않음 |
 
-사실 내가 기존에 알던 정보로는 *웹훅을 이용해 결제 승인 결과를 전달받는 방식*이었는데, 
+중요한 점은 `TOSS_PAYMENTS_FRONTEND_BASE_URL`입니다.
 
-이제 토스페이먼츠는 결제 요청과 승인을 분리하여 처리하는 방식을 사용한다.
+- 이 값은 실제 프론트가 열리는 주소와 정확히 같아야 합니다.
+- CORS 허용 Origin도 이 값으로 결정됩니다.
+- 토스 리다이렉트 URL도 이 값 기준으로 `/success`, `/fail`이 만들어집니다.
 
-토스페이먼트에선 이렇게 요청과 승인을 두 번의 요청-응답 모델로 바꾼 이유를 설명한다.
+### 프론트엔드
 
-- 사용자가 결제를 중단하거나,
-- 서버에 트래픽이 몰려서 웹훅을 받지 못했다면 
+| 변수명 | 기본값 | 설명 |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | `http://localhost:8080` | 프론트가 호출할 백엔드 API 주소 |
 
-상점의 시스템과 토스페이먼츠 결제 결과와 불일치 데이터가 생길 수 있다.
+주의할 점은 `VITE_API_BASE_URL`이 프론트 빌드 시점에 반영된다는 점입니다. 운영 또는 서버 배포용 프론트를 빌드할 때는 반드시 실제 백엔드 주소로 지정해서 다시 빌드하세요.
 
-> 즉, 하나의 트랜잭션 내 책임을 분리하여 요청을 단순화한다.
-> 기존의 방식에서는 요청-응답 사이에 한번의 요청-응답이 깊게 들어가는 형태였는데, 이는 확실히 비직관적이고 복잡한 흐름이었다.
+## 로컬 실행 확인 방법
 
-그래서 토스 페이먼츠는 결제 요청과 승인을 분리하여, 결제 승인 API를 통해 최종 결제 결과를 확인하는 방식을 사용한다.
+백엔드가 정상 기동되면 로그에 아래 문구가 보입니다.
 
-### 인증 결과 확인 - 승인할 데이터 검증
-
-위 Use Case에서 언급된 "인증 결과 확인" 단계에서, 백엔드는 성공 URL로 전달받은 쿼리 파라미터 값이 **결제 요청에 보낸 값과 동일**한지 확인해야 한다.
-
-이때 검증해야 하는 과정 또한, 토스 페이먼츠 공식 문서에서 명확히 언급한다.
-
-이 과정은 클라이언트에서 결제 금액을 조작해 승인하는 행위를 방지할 수 있다.
-
-1. 결제 인증이 완료되면 성공 URL에 들어온 값(paymentKey, orderId, amount)을 확인한다. 
-2. orderId로 결제 요청 전에 저장해 둔 임시 정보를 불러온다. 
-3. 적립금 및 쿠폰을 사용할 수 있는지, 적립금과 쿠폰을 적용한 최종 결제 금액이 토스페이먼츠에서 돌아온 성공 리다이렉트 URL을 통해 받은 금액과 같은지 확인해본다. 
-4. 문제가 없다면 돌아온 데이터를 사용해서 결제 승인을 요청한다.
-
-## 분리된 주문 모듈과 결제 모듈 - 어떻게 검증할 것인가?
-
-현재 **주문 모듈과 결제 모듈은 분리**되어 있다고 가정했다.
-
-그렇다면, 그 둘이 한 트랜잭션으로 묶이지 않는 상황이라면, 락을 통해서도 주문의 변조를 막을 수 없다.
-
-이를 시퀀스 다이어그램으로 표현해보자.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Buyer as 구매자
-    participant FE as Frontend
-    participant M as 악성 프로그램
-    participant OM as Order Module
-    participant TP as Toss Payments
-    participant PM as Payment Module
-
-    Buyer->>FE: 결제하기 클릭
-    FE->>OM: 주문 조회 / 결제 준비
-    OM-->>FE: orderId=ORD-1, amount=10000, status=CREATED
-
-    par 정상 사용자 흐름
-        FE->>TP: requestPayment(orderId=ORD-1, amount=10000)
-        TP->>Buyer: 인증 진행
-    and 악성 요청
-        M->>OM: PATCH /orders/ORD-1\n쿠폰 재적용 또는 상태 변경
-        OM->>OM: order version v2로 갱신\namount=7000 또는 status=MODIFIED
-    end
-
-    TP-->>FE: successUrl?paymentKey=PK-1&orderId=ORD-1&amount=10000
-
-    FE->>PM: 승인 요청(paymentKey=PK-1, orderId=ORD-1, amount=10000)
-    PM->>OM: 최신 주문 상태 조회
-    OM-->>PM: orderId=ORD-1, latest version=v2
-
-    alt PM이 "최신 주문"을 그대로 신뢰
-        PM->>PM: 스냅샷 미검증
-        PM->>TP: 승인 API 호출
-        TP-->>PM: 승인 결과 반환
-        Note over PM: 내부적으로는 변조된 주문을 기준으로 처리
-    else PM이 "결제 스냅샷"을 검증
-        PM->>PM: 최초 저장 amount/version와 최신 주문 비교
-        PM-->>FE: 불일치로 승인 중단
-    end
+```text
+Tomcat started on port 8080
 ```
 
-1. 악성 프로그램이 사용자가 결제 완료 버튼을 누르는 순간
-2. 주문 모듈에 추가적으로 요청을 보내서 주문의 상태를 변경하고
-3. 결제 모듈은 사용자가 보았던 주문 금액이 아닌, **해당 변경된 주문 데이터를 바탕**으로 결제를 진행할 수 있다.
-4. 악성 프로그램은 그렇게 결제된 응답 데이터를 다시 기존 데이터로 사용자에게 바꿔 보여주는 것 또한 가능하다.
+주문 목록 API도 바로 확인할 수 있습니다.
 
-확정된 주문은 더이상 수정되지 않아야 한다.
-
-즉, 검증 시점에는 "결제 완료 시점의 스냅샷"을 보아야 한다.
-
-이를 어떻게 구현할 수 있을까?
-
-1. 결제 모듈은 requestPayment()으로 주문 정보를 받을 때, 자신의 DB에 따로 주문 스냅샷을 저장한다. (예: orderId, amount, version)
-   - 결제 모듈에 주문 데이터가 중복 저장되는 형태이다.
-   - 대신, 주문 모듈과의 통신 횟수는 줄어드는 효과를 가질 수 있다.
-2. requestPayment()호출 이전에, 더이상 주문 모듈에서 주문이 변경되지 않도록, 주문 모듈의 주문 데이터를 잠근다. (예: status=PENDING_PAYMENT)
-   - 결제 모듈이 주문 데이터를 따로 저장할 필요가 없어진다.
-   - 대신, 주문 모듈과 결제 모듈 간의 통신이 결제 승인 요청 시점에 1회 더 발생하는 형태가 된다.
-
-여기서 현재 주문과 결제 데이터는 1:1 관계로 되어 있다.
-
-따라서, 주문 데이터를 상태 전이로 잠그게 되면, 결제 모듈도 자연스럽게 잠긴 주문의 상태를 보게 된다.
-
-이 경우, 불필요하게 결제 모듈에 주문 데이터의 스냅샷을 저장하지 않아도 된다.
-
-
-#### 그런데, 이 방식 괜찮나?
-
-이렇게 글을 쓰면서, AI와 설계 모델을 토론했는데, AI는 "주문 모듈의 주문 데이터를 1:1 관계로 잠그는 방식은, 잠재적으로 주문 모듈이 결제 모듈에 강하게 의존하게 되는 형태가 될 수 있다"고 지적했다.
-
-그 근거는 다음과 같았다.
-
-- 주문은 "비즈니스 모델"이고, 결제는 "트랜잭션 모델"이다.
-- 만약 사용자가 실제로 주문한 금액을 자주 확인해야 하는 상황이라면, 매 결제 시마다 주문이 새로 생성되는 형태는 주문 애그리거트의 존재 의미와 충돌할 수 있다.
-
-그리하여 AI가 제안한 도메인 모델은 위 선택지의 1번 형태로, 다음과 같이 주문 스냅샷을 결제 모듈에 저장하는 형태였다.
-
-```mermaid
-classDiagram
-    class Order {
-        +orderId: String
-        +amount: int
-        +status: OrderStatus
-        +version: int
-    }
-    
-    class PaymentOrderSnapshot {
-        +orderId: String
-        +amount: int
-        +version: int
-    }
-
-    class Payment {
-        +paymentId: String
-        +orderId: String
-        +amount: int
-        +status: PaymentStatus
-    }
-    
-    PaymentOrderSnapshot --> Order : 스냅샷 저장
-    Payment *-- PaymentOrderSnapshot : 결제 승인 시 스냅샷 검증
+```bash
+curl http://localhost:8080/api/payments/available-orders
 ```
 
-하지만, 내가 생각한 주문 애그리거트의 존재 의미는 다음과 같았다.
+응답 예시는 아래와 비슷합니다.
 
-- 사용할 쿠폰 지정
-- 배송지 지정
-- 적립금 사용 여부 지정
-
-즉, Pending Payment 이전 상태에서, 주문의 변경이 가능한 상태의 상태 전이 모델이 존재하는 것이 주문 애그리거트의 존재 의미라고 생각했다.
-
-Pending Payment 이후, 주문이 결제가 실패했을 시, 다시 이전의 주문 정보를 수정하는 형태는 Order 애그리거트의 존재 의미와 충돌하지 않는다고 생각했다.
-
-```mermaid
-classDiagram
-    class Order {
-        +orderId: String
-        +amount: int
-        +status: OrderStatus
-        +version: int
-    }
-
-    class Payment {
-        +paymentId: String
-        +orderId: String
-        +amount: int
-        +status: PaymentStatus
-    }
-    
-    Payment "1" -- "1" Order : 결제 승인 시 주문 상태 조회 및 검증
+```json
+[
+  {
+    "orderId": "order-book-1001",
+    "orderName": "Payments Handbook",
+    "customerName": "홍길동",
+    "amount": 42000,
+    "paymentAllowed": true
+  }
+]
 ```
 
-### 과연, 어떤 방식이 더 나은가?
+브라우저에서는 아래 항목을 확인하면 됩니다.
 
-1. 주문 모듈의 요구사항
-   - 상품 재고를 잠근 상태로 유지
-   - 결제 승인 시점에 주문 금액이 변경되지 않았는지 검증
-2. 결제 모듈의 요구사항
-   - 주문서에 적힌 금액으로 결제 진행
+- 체크아웃 화면에 샘플 주문 3개가 보이는지
+- `결제 세션 시작` 버튼이 동작하는지
+- 결제 성공 시 `/success` 페이지로 돌아오는지
+- 결제 실패 또는 취소 시 `/fail` 페이지로 돌아오는지
 
-주문, 결제, 상품 간의 핵심적인 데이터 일관성 요구사항은 다음과 같다.
-- 재고 선점을 어떻게 할 것인가?
-- 상품 강제 품절 처리는 처리되지 않은 주문을 어떻게 처리할 것인가?
-- 주문 데이터는 어떻게 수정할 것인가?
-- 결제 모듈은 주문 데이터를 어떻게 검증할 것인가?
+디버깅용으로 H2 콘솔도 열 수 있습니다.
 
-결국 선택지는 다음과 같이 요약될 수 있다.
+- 주소: `http://localhost:8080/h2-console`
+- JDBC URL: `jdbc:h2:mem:toss-payments-sample`
+- Username: `sa`
+- Password: 비워둠
 
-- 주문 모듈 결제 실패 시 상태 롤백 가능(기존 주문 사용) + 재고 선점 유지 + 결제 모듈에서 주문 스냅샷 저장
-  - 재고 반환 후 재선점이 필요 없어진다.
-  - 주문 모듈에서 결제 실패 시, 기존 주문을 재사용하는 형태가 된다.
-  - 결제 모듈에서 주문 데이터의 스냅샷을 저장하므로, 자체적인 결제+주문 정보를 관리할 수 있다.
-  - 강제 상품 품절 처리 시, 결제 모듈에 있는 결제를 막을 수 없다.
-- 주문 모듈 결제 실패 시 롤백 불가능(새 주문 생성) + 재고 반환 후 새 주문이 선점 + 결제 모듈에서 주문 모듈 데이터 확인
-  - 재고 반환 후 재선점을 수행한다.
-  - 주문 모듈에서 결제 실패 시, 주문 재생성 로직이 좀 더 복잡하다.
-  - 결제 모듈에서 주문 데이터의 스냅샷을 저장하지 않으므로, 주문 모듈의 주문 데이터 누적이 결제 모듈에 의존한다.
-  - 강제 상품 품절 처리 시, **결제 모듈이 최신 주문 상태를 확인**하므로, 결제 모듈에 있는 결제를 막을 수 있다.
+## 빌드 후 배포 형태로 로컬 검증하기
 
-사용자가 결제 실패 시 주문을 재생성하게 되면, **재고 선점이 풀렸다가 다시 선점되는 형태가 될 수 있다.**
+개발 서버가 아니라 실제 빌드 산출물로 한 번 띄워보고 싶다면 아래 순서로 실행하면 됩니다.
 
-이 경우, 사용자는 한번에 결제를 성공하지 못해서 원하던 상품의 재고를 놓치는 불쾌한 경험을 할 수 있다.
+백엔드 JAR를 만듭니다.
 
-UX적인 측면에서, 이는 분명히 사용자에게 좋지 않은 경험이 될 수 있다.
+```bash
+./gradlew bootJar
+```
 
-그래서, **주문 모듈에서 결제 실패 시, 기존 주문을 재사용하는 형태**를 구현하기로 결정했다.
+생성되는 실행 파일은 아래 경로입니다.
 
+```text
+build/libs/toss-payments-sample-0.0.1-SNAPSHOT.jar
+```
+
+프론트를 빌드합니다.
+
+```bash
+cd frontend
+npm ci
+VITE_API_BASE_URL=http://localhost:8080 npm run build
+```
+
+프로젝트 루트로 돌아와서 백엔드를 실행합니다. 이때 프론트 주소를 `5173`이 아니라 빌드 산출물을 띄울 주소로 바꿔야 합니다.
+
+```bash
+cd ..
+TOSS_PAYMENTS_FRONTEND_BASE_URL=http://localhost:4173 \
+java -jar build/libs/toss-payments-sample-0.0.1-SNAPSHOT.jar
+```
+
+다른 터미널에서 프론트 빌드 결과물을 띄웁니다.
+
+```bash
+cd frontend
+npm run preview -- --host 0.0.0.0 --port 4173
+```
+
+이제 브라우저에서 아래 주소를 엽니다.
+
+```text
+http://localhost:4173
+```
+
+`vite preview`는 운영용 웹서버가 아니라 빌드 결과를 빠르게 검증하기 위한 방법입니다. 실제 서비스 배포에서는 `frontend/dist`를 별도의 정적 파일 서버로 배포하세요.
+
+## 서버에 수동 배포할 때 체크리스트
+
+이 저장소만으로도 수동 배포는 가능합니다. 다만, 정적 파일 서버와 백엔드 프로세스 관리는 직접 준비해야 합니다.
+
+1. 백엔드 JAR를 빌드합니다.
+2. 프론트를 실제 API 주소로 다시 빌드합니다.
+3. 서버에 `build/libs/toss-payments-sample-0.0.1-SNAPSHOT.jar`와 `frontend/dist`를 올립니다.
+4. 백엔드는 환경변수를 넣어서 실행합니다.
+5. `frontend/dist`는 정적 파일 서버에서 서비스합니다.
+
+예시는 아래와 같습니다.
+
+프론트 빌드:
+
+```bash
+cd frontend
+VITE_API_BASE_URL=https://api.example.com npm run build
+```
+
+백엔드 실행:
+
+```bash
+TOSS_PAYMENTS_CLIENT_KEY=your_client_key \
+TOSS_PAYMENTS_SECRET_KEY=your_secret_key \
+TOSS_PAYMENTS_FRONTEND_BASE_URL=https://checkout.example.com \
+java -jar toss-payments-sample-0.0.1-SNAPSHOT.jar
+```
+
+배포 시 반드시 지켜야 할 규칙은 아래와 같습니다.
+
+- 프론트 실제 주소와 `TOSS_PAYMENTS_FRONTEND_BASE_URL`은 완전히 일치해야 합니다.
+- 프론트를 빌드할 때 넣은 `VITE_API_BASE_URL`은 실제 백엔드 공개 주소여야 합니다.
+- 공개 인터넷에 노출할 계획이면 HTTPS를 직접 구성하세요.
+- 이 저장소에는 Nginx, Caddy, Docker Compose, systemd 서비스 파일이 없습니다.
+
+## 테스트와 빌드
+
+백엔드 테스트:
+
+```bash
+./gradlew test
+```
+
+백엔드 실행 JAR 생성:
+
+```bash
+./gradlew bootJar
+```
+
+프론트 테스트:
+
+```bash
+cd frontend
+npm test
+```
+
+프론트 프로덕션 빌드:
+
+```bash
+cd frontend
+npm run build
+```
+
+## 자주 막히는 지점
+
+### 1. success/fail 리다이렉트가 틀어진다
+
+대부분 `TOSS_PAYMENTS_FRONTEND_BASE_URL`이 실제 프론트 주소와 다를 때 발생합니다. 포트까지 포함해서 정확히 맞추세요.
+
+### 2. 프론트가 잘못된 백엔드를 호출한다
+
+대부분 `VITE_API_BASE_URL`을 지정하지 않고 빌드했을 때 발생합니다. 프론트는 실제 백엔드 주소를 넣어서 다시 빌드해야 합니다.
+
+### 3. 서버를 재시작하니 결제 상태가 사라진다
+
+정상 동작입니다. 이 샘플은 `H2` 메모리 DB를 사용하므로 재시작 시 결제 세션이 초기화됩니다.
+
+### 4. 결제위젯이 열리지 않거나 승인에 실패한다
+
+인터넷 연결이 필요합니다. 프론트는 토스 스크립트를 외부에서 내려받고, 백엔드는 토스 승인 API에 접근해야 합니다.
+
+## 현재 샘플의 한계
+
+- 주문 모듈은 메모리 기반 샘플 구현입니다.
+- 결제 데이터 저장소는 영속 DB가 아니라 `H2` 메모리 DB입니다.
+- 운영 배포 자동화 자산은 없습니다.
+- 실서비스에 바로 쓰기보다, 토스 결제 흐름과 프론트-백엔드 연동 구조를 확인하는 용도로 적합합니다.
