@@ -1,3 +1,24 @@
 spring:
   application:
     name: toss-payments-sample
+  datasource:
+    url: jdbc:h2:mem:toss-payments-sample;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  h2:
+    console:
+      enabled: true
+
+toss:
+  payments:
+    client-key: ${TOSS_PAYMENTS_CLIENT_KEY:test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm}
+    secret-key: ${TOSS_PAYMENTS_SECRET_KEY:test_gsk_docs_OaPz8L5KdmQXkzRz3y47BMw6}
+    api-base-url: ${TOSS_PAYMENTS_API_BASE_URL:https://api.tosspayments.com}
+    frontend-base-url: ${TOSS_PAYMENTS_FRONTEND_BASE_URL:http://localhost:5173}
