@@ -1,15 +1,51 @@
 package me.gogradually.tosspaymentssample.payment.domain
 
 import me.gogradually.tosspaymentssample.payment.domain.error.PaymentValidationException
+import java.nio.charset.StandardCharsets
 import java.time.OffsetDateTime
+import java.security.MessageDigest
+import java.util.Base64
 
 data class PaymentOrderSnapshot(
     val orderId: String,
     val orderName: String,
+    val customerId: String,
     val customerName: String?,
     val payableAmount: Money,
     val paymentAllowed: Boolean,
 )
+
+@JvmInline
+value class CustomerKey private constructor(val value: String) {
+    companion object {
+        private const val MIN_LENGTH = 2
+        private const val MAX_LENGTH = 50
+        private val allowedPattern = Regex("^[A-Za-z0-9._=@-]{2,50}$")
+
+        fun fromCustomerId(customerId: String): CustomerKey {
+            if (customerId.isBlank()) {
+                throw PaymentValidationException("고객 식별자는 비어 있을 수 없습니다.")
+            }
+
+            val encodedHash = Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(
+                    MessageDigest.getInstance("SHA-256").digest(customerId.toByteArray(StandardCharsets.UTF_8)),
+                )
+            return of("cust.$encodedHash")
+        }
+
+        fun of(value: String): CustomerKey {
+            if (value.length !in MIN_LENGTH..MAX_LENGTH) {
+                throw PaymentValidationException("고객키는 2자 이상 50자 이하여야 합니다.")
+            }
+            if (!allowedPattern.matches(value)) {
+                throw PaymentValidationException("고객키는 영문 대소문자, 숫자, 특수문자 -, _, =, ., @만 사용할 수 있습니다.")
+            }
+            return CustomerKey(value)
+        }
+    }
+}
 
 data class PaymentSuccessCallback(
     val paymentKey: String,
@@ -34,6 +70,7 @@ data class PaymentConfirmation(
 data class PaymentSession(
     val orderId: String,
     val orderName: String,
+    val customerId: String,
     val customerName: String?,
     val paymentAmount: Money,
     val status: PaymentSessionStatus,
@@ -92,6 +129,7 @@ data class PaymentSession(
             return PaymentSession(
                 orderId = snapshot.orderId,
                 orderName = snapshot.orderName,
+                customerId = snapshot.customerId,
                 customerName = snapshot.customerName,
                 paymentAmount = snapshot.payableAmount,
                 status = PaymentSessionStatus.READY,
@@ -99,10 +137,18 @@ data class PaymentSession(
             )
         }
 
-        fun ready(orderId: String, orderName: String, customerName: String?, paymentAmount: Money, createdAt: OffsetDateTime): PaymentSession =
+        fun ready(
+            orderId: String,
+            orderName: String,
+            customerId: String,
+            customerName: String?,
+            paymentAmount: Money,
+            createdAt: OffsetDateTime,
+        ): PaymentSession =
             PaymentSession(
                 orderId = orderId,
                 orderName = orderName,
+                customerId = customerId,
                 customerName = customerName,
                 paymentAmount = paymentAmount,
                 status = PaymentSessionStatus.READY,

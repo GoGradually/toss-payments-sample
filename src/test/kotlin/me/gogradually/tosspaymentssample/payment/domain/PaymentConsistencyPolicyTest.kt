@@ -40,9 +40,9 @@ class PaymentConsistencyPolicyTest {
     private fun snapshot(): PaymentOrderSnapshot = PaymentOrderSnapshot(
         orderId = "order-book-1001",
         orderName = "Payments Handbook",
+        customerId = "customer.hong",
         customerName = "홍길동",
         payableAmount = Money.won(42_000),
         paymentAllowed = true,
     )
 }
-
