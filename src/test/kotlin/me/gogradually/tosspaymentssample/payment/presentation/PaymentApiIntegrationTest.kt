@@ -1,6 +1,7 @@
 package me.gogradually.tosspaymentssample.payment.presentation
 
 import me.gogradually.tosspaymentssample.payment.application.port.TossPaymentPort
+import me.gogradually.tosspaymentssample.payment.domain.CustomerKey
 import me.gogradually.tosspaymentssample.payment.domain.Money
 import me.gogradually.tosspaymentssample.payment.domain.PaymentConfirmation
 import org.hamcrest.Matchers.containsString
@@ -48,6 +49,7 @@ class PaymentApiIntegrationTest {
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.orderName").value("Payments Handbook"))
+            .andExpect(jsonPath("$.customerKey").value(CustomerKey.fromCustomerId("customer.hong").value))
             .andExpect(jsonPath("$.amount").value(42_000))
     }
 
