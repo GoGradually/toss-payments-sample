@@ -1,0 +1,19 @@
+package me.gogradually.tosspaymentssample.payment.config
+
+import me.gogradually.tosspaymentssample.payment.application.port.CheckoutConfigurationPort
+import org.springframework.context.annotation.Configuration
+import org.springframework.web.servlet.config.annotation.CorsRegistry
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
+
+@Configuration
+class WebConfiguration(
+    private val checkoutConfigurationPort: CheckoutConfigurationPort,
+) : WebMvcConfigurer {
+    override fun addCorsMappings(registry: CorsRegistry) {
+        registry.addMapping("/api/**")
+            .allowedOrigins(checkoutConfigurationPort.allowedOrigin())
+            .allowedMethods("GET", "POST", "OPTIONS")
+            .allowCredentials(false)
+    }
+}
+
